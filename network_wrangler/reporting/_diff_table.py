@@ -50,9 +50,9 @@ def _diff_table(
 ) -> pd.DataFrame:
     """Outer-joins before/after snapshots of a table and classifies how each record changed.
 
-    Assumes `before_df` and `after_df` share the same column schema (i.e. both are snapshots of
-    the same table at different points in time), which holds for `RoadwayNetwork`/`TransitNetwork`
-    tables since they're validated against a shared pandera schema.
+    Columns present in only one of `before_df`/`after_df` (e.g. an optional/nullable field that
+    was never populated in one snapshot) are treated as missing (NaN) in the other snapshot, so
+    they're still compared rather than silently excluded from change detection.
 
     Args:
         before_df: table snapshot taken before the project was applied.
@@ -71,15 +71,19 @@ def _diff_table(
     geometry_cols = geometry_cols or []
     exclude_cols = exclude_cols or []
 
+    all_cols = set(before_df.columns) | set(after_df.columns)
+    missing_in_before = all_cols - set(before_df.columns)
+    missing_in_after = all_cols - set(after_df.columns)
+    if missing_in_before:
+        before_df = before_df.assign(**dict.fromkeys(missing_in_before))
+    if missing_in_after:
+        after_df = after_df.assign(**dict.fromkeys(missing_in_after))
+
     merged = before_df.merge(
         after_df, on=key_cols, how="outer", suffixes=("_before", "_after"), indicator=True
     )
 
-    compare_cols = [
-        c
-        for c in after_df.columns
-        if c not in key_cols and c not in geometry_cols and c not in exclude_cols
-    ]
+    compare_cols = sorted(all_cols - set(key_cols) - set(geometry_cols) - set(exclude_cols))
 
     def _row_changed_fields(row: pd.Series) -> list[str]:
         if row["_merge"] != "both":
