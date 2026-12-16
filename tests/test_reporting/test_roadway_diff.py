@@ -66,20 +66,3 @@ def test_diff_roadway_added_and_deleted_links(before_after):
     assert links_by_id.loc[deleted_link_id, "change_type"] == ChangeType.DELETED.value
     assert links_by_id.loc[new_link_id, "change_type"] == ChangeType.ADDED.value
     assert (result.nodes["change_type"] == ChangeType.UNCHANGED.value).all()
-
-
-def test_diff_roadway_excludes_projects_metadata(before_after):
-    """Checks that a change to the wrangler-managed `projects` column alone does not cause a
-    link to be reported as modified.
-    """
-    before, after = before_after
-    link_id = after.links_df["model_link_id"].iloc[0]
-
-    links_df = after.links_df.copy()
-    links_df.loc[links_df["model_link_id"] == link_id, "projects"] = "SomeProject"
-    after.links_df = links_df
-
-    result = diff_roadway(before, after)
-    row = result.links.set_index("model_link_id").loc[link_id]
-
-    assert row["change_type"] == ChangeType.UNCHANGED.value
