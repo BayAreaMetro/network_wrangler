@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from enum import Enum
 
 import geopandas as gpd
+from pydantic import BaseModel, ConfigDict
 
 
 class ChangeType(Enum):
@@ -17,8 +17,7 @@ class ChangeType(Enum):
     UNCHANGED = "unchanged"
 
 
-@dataclass
-class RoadwayDiff:
+class RoadwayDiff(BaseModel):
     """Before/after diff of a roadway network.
 
     Attributes:
@@ -27,6 +26,8 @@ class RoadwayDiff:
         nodes: nodes_df outer-joined on `model_node_id`, with `change_type` and
             `changed_fields` columns added.
     """
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     links: gpd.GeoDataFrame
     nodes: gpd.GeoDataFrame
