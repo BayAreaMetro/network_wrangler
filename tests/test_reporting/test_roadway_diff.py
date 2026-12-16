@@ -46,29 +46,26 @@ def test_diff_roadway_modified_link(before_after):
     assert changed_row["changed_fields"] == ["lanes"]
 
 
-def test_diff_roadway_deleted_link_and_added_node(before_after):
-    """Checks that removing a link is reported as deleted, and adding a new node (not
-    referenced by any link) is reported as added.
+def test_diff_roadway_added_and_deleted_links(before_after):
+    """Checks that removing a link is reported as deleted, adding a link between existing nodes
+    is reported as added, and no node is reported as changed.
     """
     before, after = before_after
     deleted_link_id = after.links_df["model_link_id"].iloc[0]
 
-    links_df = after.links_df[after.links_df["model_link_id"] != deleted_link_id].copy()
-    after.links_df = links_df
+    new_link = after.links_df.iloc[[1]].copy()
+    new_link_id = int(after.links_df["model_link_id"].max()) + 1
+    new_link["model_link_id"] = new_link_id
 
-    new_node = after.nodes_df.iloc[[0]].copy()
-    new_node_id = int(after.nodes_df["model_node_id"].max()) + 1
-    new_node["model_node_id"] = new_node_id
-    nodes_df = pd.concat([after.nodes_df, new_node], ignore_index=True)
-    after.nodes_df = nodes_df
+    links_df = after.links_df[after.links_df["model_link_id"] != deleted_link_id]
+    after.links_df = pd.concat([links_df, new_link], ignore_index=True)
 
     result = diff_roadway(before, after)
+    links_by_id = result.links.set_index("model_link_id")
 
-    deleted_row = result.links.set_index("model_link_id").loc[deleted_link_id]
-    assert deleted_row["change_type"] == ChangeType.DELETED.value
-
-    added_row = result.nodes.set_index("model_node_id").loc[new_node_id]
-    assert added_row["change_type"] == ChangeType.ADDED.value
+    assert links_by_id.loc[deleted_link_id, "change_type"] == ChangeType.DELETED.value
+    assert links_by_id.loc[new_link_id, "change_type"] == ChangeType.ADDED.value
+    assert (result.nodes["change_type"] == ChangeType.UNCHANGED.value).all()
 
 
 def test_diff_roadway_excludes_projects_metadata(before_after):
