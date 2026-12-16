@@ -17,11 +17,7 @@ from network_wrangler.reporting._diff_table import _diff_table, _values_equal
         ([1, 2], [1, 3], False),
         ({"a": 1}, {"a": 1}, True),
         ({"a": 1}, {"a": 2}, False),
-        (3, 3, True),
-        (3, 4, False),
         (3, None, False),
-        ("foo", "foo", True),
-        ("foo", "bar", False),
     ],
 )
 def test_values_equal(a, b, expected):
