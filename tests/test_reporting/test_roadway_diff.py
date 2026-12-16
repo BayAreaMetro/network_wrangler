@@ -17,8 +17,9 @@ def before_after(small_net):
 
 
 def test_diff_roadway_unchanged_network(before_after):
-    """Checks that diffing a network against an unmodified copy of itself reports every link
-    and node as unchanged.
+    """Checks that an unmodified copy of a network diffs as all unchanged.
+
+    Every link and node must be reported as unchanged.
     """
     before, after = before_after
 
@@ -29,8 +30,9 @@ def test_diff_roadway_unchanged_network(before_after):
 
 
 def test_diff_roadway_modified_link(before_after):
-    """Checks that changing a scalar link attribute (lanes) is reported as a modified link with
-    `lanes` in its changed_fields.
+    """Checks that changing a scalar link attribute is reported as a modified link.
+
+    The changed attribute (lanes) must appear in the link's changed_fields.
     """
     before, after = before_after
     link_id = after.links_df["model_link_id"].iloc[0]
@@ -47,8 +49,9 @@ def test_diff_roadway_modified_link(before_after):
 
 
 def test_diff_roadway_added_and_deleted_links(before_after):
-    """Checks that removing a link is reported as deleted, adding a link between existing nodes
-    is reported as added, and no node is reported as changed.
+    """Checks that a removed link and a new link are reported as deleted and added.
+
+    The new link connects existing nodes, so no node is reported as changed.
     """
     before, after = before_after
     deleted_link_id = after.links_df["model_link_id"].iloc[0]

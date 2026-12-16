@@ -21,18 +21,20 @@ from network_wrangler.reporting._diff_table import _diff_table, _values_equal
     ],
 )
 def test_values_equal(a, b, expected):
-    """Checks that None/NaN/empty-list/empty-dict are all treated as equivalent "missing"
-    values, and that otherwise equality falls back to normal Python `==` for lists, dicts,
-    and scalars.
+    """Checks how _values_equal() compares values.
+
+    None/NaN/empty-list/empty-dict are all treated as equivalent "missing" values, and
+    otherwise equality falls back to normal Python `==` for lists, dicts, and scalars.
     """
     assert _values_equal(a, b) is expected
 
 
 def test_diff_table_added_deleted_modified_unchanged():
-    """Checks that _diff_table() correctly classifies each of the four possible outcomes in a
-    single outer-merge: a record only in after_df (added), only in before_df (deleted), present
-    in both with a changed scalar field (modified), and present in both with identical values
-    including an identical list-valued field (unchanged).
+    """Checks that _diff_table() classifies each of the four possible outcomes.
+
+    A record only in after_df is added, only in before_df is deleted, present in both with a
+    changed scalar field is modified, and present in both with identical values (including an
+    identical list-valued field) is unchanged.
     """
     before_df = pd.DataFrame(
         {
