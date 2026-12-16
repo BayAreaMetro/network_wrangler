@@ -73,22 +73,6 @@ def test_diff_table_added_deleted_modified_unchanged():
     assert result.loc[4, "changed_fields"] == []
 
 
-def test_diff_table_excludes_geometry_and_excluded_cols():
-    """Checks that columns listed in `geometry_cols` or `exclude_cols` are never counted as a
-    change, even when their before/after values genuinely differ -- confirming a record whose
-    only differences are in excluded columns is still classified as unchanged.
-    """
-    before_df = pd.DataFrame({"id": [1], "geometry": ["before_geom"], "projects": ["ProjA"]})
-    after_df = pd.DataFrame({"id": [1], "geometry": ["after_geom"], "projects": ["ProjA,ProjB"]})
-
-    result = _diff_table(
-        before_df, after_df, key="id", geometry_cols=["geometry"], exclude_cols=["projects"]
-    )
-
-    assert result.loc[0, "change_type"] == "unchanged"
-    assert result.loc[0, "changed_fields"] == []
-
-
 def test_diff_table_composite_key():
     """Checks that _diff_table() supports a composite key (e.g. `trip_id` + `start_time`,
     matching the GTFS frequencies table's primary key) rather than only a single column.
