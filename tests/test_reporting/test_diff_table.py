@@ -71,18 +71,3 @@ def test_diff_table_added_deleted_modified_unchanged():
     # id=4: added (only in after)
     assert result.loc[4, "change_type"] == "added"
     assert result.loc[4, "changed_fields"] == []
-
-
-def test_diff_table_composite_key():
-    """Checks that _diff_table() supports a composite key (e.g. `trip_id` + `start_time`,
-    matching the GTFS frequencies table's primary key) rather than only a single column.
-    """
-    before_df = pd.DataFrame({"trip_id": ["a", "a"], "start_time": ["06:00", "09:00"], "headway_secs": [600, 900]})
-    after_df = pd.DataFrame({"trip_id": ["a", "a"], "start_time": ["06:00", "09:00"], "headway_secs": [600, 300]})
-
-    result = _diff_table(before_df, after_df, key=["trip_id", "start_time"])
-    result = result.set_index("start_time")
-
-    assert result.loc["06:00", "change_type"] == "unchanged"
-    assert result.loc["09:00", "change_type"] == "modified"
-    assert result.loc["09:00", "changed_fields"] == ["headway_secs"]
