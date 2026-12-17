@@ -1,0 +1,71 @@
+"""Tests for network_wrangler.reporting._diff_table."""
+
+import pandas as pd
+import pytest
+
+from network_wrangler.reporting._diff_table import _diff_table, _values_equal
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "expected"),
+    [
+        (None, None, True),
+        (float("nan"), float("nan"), True),
+        ([], None, True),
+        ({}, None, True),
+        ([1, 2], [1, 2], True),
+        ([1, 2], [1, 3], False),
+        ({"a": 1}, {"a": 1}, True),
+        ({"a": 1}, {"a": 2}, False),
+        (3, None, False),
+    ],
+)
+def test_values_equal(a, b, expected):
+    """Checks how _values_equal() compares values.
+
+    None/NaN/empty-list/empty-dict are all treated as equivalent "missing" values, and
+    otherwise equality falls back to normal Python `==` for lists, dicts, and scalars.
+    """
+    assert _values_equal(a, b) is expected
+
+
+def test_diff_table_added_deleted_modified_unchanged():
+    """Checks that _diff_table() classifies each of the four possible outcomes.
+
+    A record only in after_df is added, only in before_df is deleted, present in both with a
+    changed scalar field is modified, and present in both with identical values (including an
+    identical list-valued field) is unchanged.
+    """
+    before_df = pd.DataFrame(
+        {
+            "id": [1, 2, 3],
+            "lanes": [2, 3, 4],
+            "sc_price": [[{"value": 1}], None, [{"value": 2}]],
+        }
+    )
+    after_df = pd.DataFrame(
+        {
+            "id": [1, 2, 4],
+            "lanes": [2, 5, 1],
+            "sc_price": [[{"value": 1}], None, [{"value": 9}]],
+        }
+    )
+
+    result = _diff_table(before_df, after_df, key="id")
+    result = result.set_index("id")
+
+    # id=1: unchanged (lanes and sc_price both equal)
+    assert result.loc[1, "change_type"] == "unchanged"
+    assert result.loc[1, "changed_fields"] == []
+
+    # id=2: modified (lanes changed, sc_price unchanged since both None)
+    assert result.loc[2, "change_type"] == "modified"
+    assert result.loc[2, "changed_fields"] == ["lanes"]
+
+    # id=3: deleted (only in before)
+    assert result.loc[3, "change_type"] == "deleted"
+    assert result.loc[3, "changed_fields"] == []
+
+    # id=4: added (only in after)
+    assert result.loc[4, "change_type"] == "added"
+    assert result.loc[4, "changed_fields"] == []
