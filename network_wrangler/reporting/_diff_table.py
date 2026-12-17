@@ -80,7 +80,12 @@ def _diff_table(
         after_df = after_df.assign(**dict.fromkeys(missing_in_after))
 
     merged = before_df.merge(
-        after_df, on=key_cols, how="outer", suffixes=("_before", "_after"), indicator=True
+        after_df,
+        on=key_cols,
+        how="outer",
+        suffixes=("_before", "_after"),
+        indicator=True,
+        validate="one_to_one",
     )
 
     compare_cols = sorted(all_cols - set(key_cols) - set(geometry_cols) - set(exclude_cols))
