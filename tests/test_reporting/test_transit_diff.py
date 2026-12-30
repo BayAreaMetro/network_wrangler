@@ -13,10 +13,15 @@ from network_wrangler.reporting import ChangeType, diff_transit
 
 
 @pytest.fixture
-def before_after(small_transit_net):
-    """Returns independent before/after copies of the `small` example transit network."""
+def before_after(small_transit_net, small_net):
+    """Returns independent before/after copies of the `small` example transit network.
+
+    Both are linked to the `small` roadway network, whose node locations the trip lines use.
+    """
     before = copy.deepcopy(small_transit_net)
     after = copy.deepcopy(small_transit_net)
+    before.road_net = small_net
+    after.road_net = small_net
     return before, after
 
 
@@ -34,6 +39,8 @@ def test_diff_transit_unchanged_network(before_after):
     assert (result.trips["change_type"] == ChangeType.UNCHANGED.value).all()
     assert not result.trips["rerouted"].any()
     assert (result.frequencies["change_type"] == ChangeType.UNCHANGED.value).all()
+    assert result.trips["geometry"].isna().all()
+    assert result.trips["rerouted_geometry"].isna().all()
 
 
 def test_diff_transit_modified_frequency(before_after):
@@ -58,6 +65,11 @@ def test_diff_transit_modified_frequency(before_after):
     assert trips.loc["blue-2", "change_type"] == ChangeType.MODIFIED.value
     assert trips.loc["blue-2", "changed_fields"] == ["frequencies.headway_secs"]
     assert trips.loc["blue-1", "change_type"] == ChangeType.UNCHANGED.value
+
+    # Headway-only change: the modified trip has its own line, and no rerouted line
+    assert trips.loc["blue-2", "geometry"].geom_type == "LineString"
+    assert pd.isna(trips.loc["blue-2", "rerouted_geometry"])
+    assert pd.isna(trips.loc["blue-1", "geometry"])
 
 
 def test_diff_transit_rerouted_trip(before_after):
@@ -96,3 +108,9 @@ def test_diff_transit_rerouted_trip(before_after):
     assert (result.shapes["change_type"] == ChangeType.DELETED.value).sum() == 2
     assert (result.stop_times["change_type"] == ChangeType.ADDED.value).sum() == 3
     assert (result.stop_times["change_type"] == ChangeType.DELETED.value).sum() == 2
+
+    # Original line goes through nodes 1, 2; the rerouted line through 1, 3, 2
+    assert len(trips.loc["blue-1", "geometry"].coords) == 2
+    assert len(trips.loc["blue-1", "rerouted_geometry"].coords) == 3
+    assert pd.isna(trips.loc["blue-2", "geometry"])
+    assert pd.isna(trips.loc["blue-2", "rerouted_geometry"])

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import geopandas as gpd
 import pandas as pd
 
+from ..params import LAT_LON_CRS
+from ..transit.geo import shapes_to_trip_shapes_gdf
 from ._diff_table import _diff_table
 from .models import ChangeType, TransitDiff
 
@@ -47,6 +50,45 @@ def _trip_node_sequences(transit_net: TransitNetwork) -> dict[str, tuple[int, ..
         node_sequence_by_shape.rename("node_sequence"), on="shape_id", how="left"
     )
     return dict(zip(trips["trip_id"], trips["node_sequence"], strict=True))
+
+
+def _build_trip_line_strings(transit_net: TransitNetwork, trip_ids: set[str]) -> gpd.GeoSeries:
+    """Builds one LineString per trip, from the road network node locations of the trip's shape.
+
+    Only the shapes of the requested trips are turned into LineStrings.
+
+    Args:
+        transit_net: TransitNetwork whose `feed.trips` and `feed.shapes` the LineStrings are built
+            from. Its `road_net` must be set, because node locations come from it.
+        trip_ids: `trip_id`s to build a LineString for.
+
+    Returns:
+        GeoSeries of LineStrings, indexed by `trip_id`.
+
+    See Also:
+        `diff_transit`, which adds these LineStrings to the `geometry` and `rerouted_geometry`
+        columns of the `trips` table.
+    """
+    trips = transit_net.feed.trips
+    trip_shape_ids = trips.loc[trips["trip_id"].isin(trip_ids), ["trip_id", "shape_id"]]
+    # shapes_to_trip_shapes_gdf raises on an empty shapes table (nothing to draw)
+    if trip_shape_ids.empty:
+        return gpd.GeoSeries([], index=pd.Index([], name="trip_id"), crs=LAT_LON_CRS)
+
+    shapes = transit_net.feed.shapes
+    # Unsure this sort is needed: are feed.shapes rows always in shape_pt_sequence order?
+    requested_shapes = shapes[shapes["shape_id"].isin(trip_shape_ids["shape_id"])].sort_values(
+        ["shape_id", "shape_pt_sequence"]
+    )
+    shape_line_strings = shapes_to_trip_shapes_gdf(
+        requested_shapes, ref_nodes_df=transit_net.road_net.nodes_df
+    ).set_index("shape_id")["geometry"]
+
+    return gpd.GeoSeries(
+        shape_line_strings.loc[trip_shape_ids["shape_id"]].to_numpy(),
+        index=trip_shape_ids["trip_id"].to_numpy(),
+        crs=shape_line_strings.crs,
+    )
 
 
 def _prefix_changed_fields(table_diff: pd.DataFrame, table_name: str) -> pd.DataFrame:
@@ -135,12 +177,21 @@ def diff_transit(before: TransitNetwork, after: TransitNetwork) -> TransitDiff:
     deleted row has no fields to report, but still makes the trip `modified`.
 
     The `trips` table also has a boolean `rerouted` column: True for trips present in both
-    snapshots that follow a different sequence of `shape_model_node_id`s. A reroute adds and deletes 
+    snapshots that follow a different sequence of `shape_model_node_id`s. A reroute adds and deletes
     `shapes` and `stop_times` rows.  Re-routing currently adds nothing to `changed_fields`.
 
+    The `trips` table is a GeoDataFrame (EPSG:4326) with two LineString columns, empty for
+    unchanged trips:
+
+    - `geometry`: the trip's own LineString. Taken from `before` for modified, rerouted and deleted
+      trips, and from `after` for added trips.
+    - `rerouted_geometry`: the trip's LineString in `after`, for rerouted trips only.
+
     Args:
-        before: TransitNetwork snapshot taken before the project was applied.
-        after: TransitNetwork snapshot taken after the project was applied.
+        before: TransitNetwork snapshot taken before the project was applied. Its `road_net`
+            must be set.
+        after: TransitNetwork snapshot taken after the project was applied. Its `road_net` must
+            be set.
 
     Returns:
         TransitDiff with one diffed table per GTFS table of the feed.
@@ -176,8 +227,35 @@ def diff_transit(before: TransitNetwork, after: TransitNetwork) -> TransitDiff:
     # currently no reporting something like shapes.shape_model_node_id within the change_field
     trips["rerouted"] = trips["trip_id"].isin(rerouted_trip_ids)
 
+    # LineStrings for touched trips: the trip's own (before network; after network if added) and,
+    # for rerouted trips, the LineString after the reroute.
+    is_added = trips["change_type"] == ChangeType.ADDED.value
+    is_touched = trips["change_type"] != ChangeType.UNCHANGED.value
+    original_line_strings = _build_trip_line_strings(
+        before, set(trips.loc[is_touched & ~is_added, "trip_id"])
+    )
+    after_line_strings = _build_trip_line_strings(
+        after, set(trips.loc[is_added | trips["rerouted"], "trip_id"])
+    )
+
+    # The geometry col holds the before project line strings for modified, rerouted, and deleted trips
+    trips["geometry"] = (
+        trips["trip_id"]
+        .where(is_touched & ~is_added)
+        .map(original_line_strings)
+        # Added trips use the after project line strings
+        .where(~is_added, trips["trip_id"].where(is_added).map(after_line_strings))
+    )
+    # The rerouted_geometry col holds after project line string for rerouted trips
+    trips["rerouted_geometry"] = gpd.GeoSeries(
+        trips["trip_id"].where(trips["rerouted"]).map(after_line_strings).astype(object),
+        crs=LAT_LON_CRS,
+    )
+    trips["geometry"] = gpd.GeoSeries(trips["geometry"].astype(object), crs=LAT_LON_CRS)
+    trips_gdf = gpd.GeoDataFrame(trips, geometry="geometry", crs=LAT_LON_CRS)
+
     return TransitDiff(
-        trips=table_diffs["trips"],
+        trips=trips_gdf,
         frequencies=table_diffs["frequencies"],
         stop_times=table_diffs["stop_times"],
         shapes=table_diffs["shapes"],

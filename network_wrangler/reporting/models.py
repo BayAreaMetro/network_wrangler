@@ -44,7 +44,11 @@ class TransitDiff(BaseModel):
     Attributes:
         trips: Also reports changes to the trip's frequencies, stop_times and shapes. Has an
             extra boolean `rerouted` column: True when the same `trip_id` follows a different
-            `shape_model_node_id` sequence.
+            `shape_model_node_id` sequence. A GeoDataFrame (EPSG:4326, like the roadway diff's
+            tables) with two LineString columns, empty for unchanged trips: `geometry`, the
+            active geometry column, is the trip's own line (from the before network, or from
+            the after network for an added trip), and `rerouted_geometry` is the trip's line in
+            the after network, for rerouted trips only.
         frequencies: Keyed on (`trip_id`, `start_time`).
         stop_times: Keyed on (`trip_id`, `stop_sequence`).
         shapes: Keyed on (`shape_id`, `shape_pt_sequence`).
@@ -55,7 +59,7 @@ class TransitDiff(BaseModel):
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    trips: pd.DataFrame
+    trips: gpd.GeoDataFrame
     frequencies: pd.DataFrame
     stop_times: pd.DataFrame
     shapes: pd.DataFrame
